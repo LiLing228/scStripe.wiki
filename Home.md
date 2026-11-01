@@ -22,6 +22,7 @@ scStripe uses a two-stage workflow:
 - [[Example 2 - Stripe-score UMAP]]
 - [[Example 3 - Joint RNA-stripe embedding]]
 - [[Example 4 - EBF1 tiled analysis]]
+- [[Example 5 - Gene-stripe pairs]]
 
 ## Source code
 
