@@ -1,7 +1,3 @@
-# EBF1 tiled stripe analysis
-
-## Overview
-
 This tutorial divides the EBF1 stripe into six non-overlapping subregions and calculates a per-cell stripe score for each subregion with `scstripe score-cells`.
 
 The analysis used 758 filtered GM12878 scMicro-C cells at 5 kb resolution.
