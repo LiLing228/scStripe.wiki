@@ -7,8 +7,6 @@ stripe_scores/all_stripe_scores.tsv
 GSE223917_HiRES_emb_metadata.tsv
 ```
 
-Unlike the marker-stripe heatmap in Example 1, this analysis does not binarize stripe scores.
-
 ## 1. Prepare the stripe-score matrix
 
 Set scores equal to 1 to 0, corresponding to no enrichment relative to the matched flanks. Values below or above 1 are retained. Cells with fewer than 3,000 non-zero stripes and stripes detected in fewer than 300 cells are removed.
@@ -155,32 +153,99 @@ sc.tl.umap(
 adata.write(output_dir / "stripe_score_umap.h5ad")
 ```
 
-Plot the same embedding using four annotations:
+Plot the four major populations, cell-cycle phases, and Louvain clusters as separate views of the same embedding:
 
 ```python
-plot_keys = [
-    ("main_population", "Four major populations"),
-    ("celltype", "Cell types"),
-    ("Cellcycle phase", "Cell-cycle phase"),
-    ("Stage", "Developmental stage"),
-]
-
-fig, axes = plt.subplots(2, 2, figsize=(14, 10))
-
-for ax, (key, title) in zip(axes.flat, plot_keys):
+def save_umap(color, title, filename):
     sc.pl.umap(
         adata,
-        color=key,
-        ax=ax,
+        color=color,
         show=False,
         frameon=False,
         size=8,
         title=title,
     )
+    plt.savefig(
+        output_dir / filename,
+        dpi=300,
+        bbox_inches="tight",
+    )
+    plt.close()
 
+save_umap(
+    "main_population",
+    "Four major populations",
+    "umap_main_population.png",
+)
+save_umap(
+    "Cellcycle phase",
+    "Cell-cycle phase",
+    "umap_cellcycle_phase.png",
+)
+save_umap(
+    "cluster",
+    "Louvain clusters",
+    "umap_cluster.png",
+)
+```
+
+Finally, split the cells by developmental stage and color each panel by detailed cell type. This shows lineage composition across stages without adding a separate all-cell-type UMAP.
+
+```python
+from matplotlib.lines import Line2D
+
+stage_order = ["E70", "E75", "E80", "E85", "E95", "EX05", "EX15"]
+celltypes = sorted(adata.obs["celltype"].dropna().unique())
+colors = list(plt.cm.tab20.colors) + list(plt.cm.tab20b.colors)
+celltype_colors = dict(zip(celltypes, colors))
+
+fig, axes = plt.subplots(
+    1,
+    len(stage_order),
+    figsize=(2.2 * len(stage_order), 2.5),
+    sharex=True,
+    sharey=True,
+)
+
+for ax, stage in zip(axes, stage_order):
+    stage_mask = adata.obs["Stage"].astype(str) == stage
+
+    for celltype in celltypes:
+        mask = stage_mask & (adata.obs["celltype"] == celltype)
+        ax.scatter(
+            adata.obsm["X_umap"][mask, 0],
+            adata.obsm["X_umap"][mask, 1],
+            s=5,
+            color=celltype_colors[celltype],
+            linewidth=0,
+        )
+
+    ax.set_title(stage)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.set_frame_on(False)
+
+handles = [
+    Line2D(
+        [0],
+        [0],
+        marker="o",
+        linestyle="",
+        markersize=5,
+        color=celltype_colors[celltype],
+        label=celltype.replace("_", " "),
+    )
+    for celltype in celltypes
+]
+fig.legend(
+    handles=handles,
+    loc="center left",
+    bbox_to_anchor=(1.0, 0.5),
+    frameon=False,
+)
 fig.tight_layout()
 fig.savefig(
-    output_dir / "stripe_score_umap.png",
+    output_dir / "umap_celltype_by_stage.png",
     dpi=300,
     bbox_inches="tight",
 )
@@ -189,14 +254,19 @@ plt.close(fig)
 
 ## Expected result
 
-The major populations should occupy distinct regions of the stripe-score UMAP. The same embedding can then be inspected by detailed cell type, cell-cycle phase, and developmental stage.
+The four major populations should occupy distinct regions of the stripe-score UMAP. The same coordinates are shown by cell-cycle phase and Louvain cluster, while the stage panels show the detailed cell-type composition at each developmental stage.
 
-![Stripe-score UMAP](images/stripe_score_umap.png)
+![Stripe-score UMAP](images/umap_main_population.png)
+
+![Cell types by developmental stage](images/stripe_score_umap/umap_celltype_by_stage.png)
 
 The analysis produces:
 
 ```text
 stripe_score_umap/
 ├── stripe_score_umap.h5ad
-└── stripe_score_umap.png
+├── umap_main_population.png
+├── umap_cellcycle_phase.png
+├── umap_celltype_by_stage.png
+└── umap_cluster.png
 ```
