@@ -13,45 +13,11 @@ The public data are deposited in [NCBI GEO under accession GSE223917](https://ww
 - `GSE223917_RAW.tar`
 - `GSE223917_HiRES_emb_metadata.xlsx`
 
-Because the raw archive is very large, it is not duplicated in the scStripe repository. Download it directly from GEO. The cell-type stripe catalogs used below are not files supplied by the HiRES study: they are generated with scStripe from 21 cell-type pseudobulk contact maps.
-
 ## Prepare the inputs
-
-### Download the HiRES data
-
-The following commands download the raw archive and embryo metadata from GEO. The raw archive is approximately 75 GB, so check the available disk space before starting and use `--continue` to allow an interrupted download to resume.
-
-```bash
-wget --continue \
-  "https://www.ncbi.nlm.nih.gov/geo/download/?acc=GSE223917&format=file" \
-  -O GSE223917_RAW.tar
-
-wget --continue \
-  "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE223nnn/GSE223917/suppl/GSE223917_HiRES_emb_metadata.xlsx" \
-  -O GSE223917_HiRES_emb_metadata.xlsx
-```
-
-Extract the compressed PAIRS files while retaining the original archive:
-
-```bash
-mkdir -p gz
-tar -xf GSE223917_RAW.tar \
-  -C gz \
-  --wildcards --no-anchored '*.pairs.gz'
-```
-
-Confirm that files were extracted before continuing:
-
-```bash
-find gz -type f -name '*.pairs.gz' | head
-find gz -type f -name '*.pairs.gz' | wc -l
-```
 
 ### 1. Per-cell contact pairs
 
-Extract the embryo PAIRS files from `GSE223917_RAW.tar`, decompress them, remove any PAIRS header lines beginning with `#`, and save one text file per embryo cell in `txt/`.
-
-For GEO filenames of the form `GSMxxxxxx_Cellname.pairs.gz`, the following script creates the uncompressed files used by `scstripe score-cells`:
+Extract the embryo PAIRS files from `GSE223917_RAW.tar`:
 
 ```bash
 mkdir -p txt
@@ -68,7 +34,7 @@ while IFS= read -r -d '' source_file; do
 done
 ```
 
-The filename, without `.txt`, must match a `Cellname` value in the metadata:
+The filename:
 
 ```text
 txt/
@@ -77,13 +43,12 @@ txt/
 └── ...
 ```
 
-Each file must be tab-delimited and contain at least five columns in the following order. The prepared files do not require a header row.
+Each file must contain at least five columns in the following order.
 
 ```text
 column 0                         column 1   column 2   column 3   column 4
-read_id                          chr1       pos1       chr2       pos2
-GasaE751001_read_0000001         chr1       3012478    chr1       4879153
-GasaE751001_read_0000002         chr2       1628401    chr7       9182634
+.         chr1       3012478    chr1       4879153
+.         chr2       1628401    chr7       9182634
 ```
 
 The example values above only illustrate the format. scStripe uses zero-based column indices. Since `read_id` is column 0, the coordinate arguments are:
