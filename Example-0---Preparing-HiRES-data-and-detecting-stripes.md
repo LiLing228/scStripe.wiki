@@ -1,5 +1,3 @@
-# Example 0: Preparing HiRES data and detecting stripes
-
 This tutorial prepares the public HiRES mouse embryo data, builds cell-type pseudobulk contact maps, and detects stripes with scStripe. The outputs are used in [[Example 1 - Identifying marker stripes]].
 
 ## Data source
