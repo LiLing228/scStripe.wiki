@@ -10,8 +10,8 @@ The HiRES data were generated in:
 
 The public data are deposited in [NCBI GEO under accession GSE223917](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE223917). The GEO record provides:
 
-- `GSE223917_RAW.tar`: approximately 75 GB; contains per-cell PAIRS files and other raw files for embryo and brain cells.
-- `GSE223917_HiRES_emb_metadata.xlsx`: metadata for the embryo cells.
+- `GSE223917_RAW.tar`
+- `GSE223917_HiRES_emb_metadata.xlsx`
 
 Because the raw archive is very large, it is not duplicated in the scStripe repository. Download it directly from GEO. The cell-type stripe catalogs used below are not files supplied by the HiRES study: they are generated with scStripe from 21 cell-type pseudobulk contact maps.
 
