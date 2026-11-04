@@ -256,7 +256,7 @@ plt.close(fig)
 
 The four major populations should occupy distinct regions of the stripe-score UMAP. The same coordinates are shown by cell-cycle phase and Louvain cluster, while the stage panels show the detailed cell-type composition at each developmental stage.
 
-![scStripe workflow](image/umap_stripe_scores.png?raw=true)
+![scStripe workflow](https://github.com/LiLing228/scStripe/blob/main/image/umap_stripe_scores.png?raw=true)
 
 The analysis produces:
 
