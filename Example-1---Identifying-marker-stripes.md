@@ -1,72 +1,39 @@
 # Example 1: Identifying marker stripes
 
-This tutorial scores cell-type-specific stripe catalogs in all cells and identifies stripes with higher scores in each cell type. The example uses 21 cell types from the HiRES mouse embryo dataset.
+This tutorial scores the 21 cell-type stripe catalogs generated in [[Example 0 - Preparing HiRES data and detecting stripes]] across all HiRES embryo cells, identifies marker stripes, and draws a marker-stripe heatmap.
 
-## Download the example data
-
-Replace the following placeholders with the public links for the example dataset.
-
-```bash
-wget "PAIRS_ARCHIVE_URL" -O embryo_pairs.tar.gz
-wget "METADATA_URL" -O cell_metadata.tsv
-wget "STRIPE_CATALOGS_ARCHIVE_URL" -O stripe_catalogs.tar.gz
-
-tar -xzf embryo_pairs.tar.gz
-tar -xzf stripe_catalogs.tar.gz
-```
-
-The working directory should contain:
+Complete Example 0 first. This tutorial requires:
 
 ```text
-example1_marker_stripes/
-├── embryo_pairs/
-│   ├── cell_001.tsv
-│   └── ...
-├── cell_metadata.tsv
-└── stripe_catalogs/
-    ├── blood.tsv
-    ├── ExE_ectoderm.tsv
-    └── ...
+hires_embryo_example/
+├── txt/                                  # one contact-pair file per cell
+├── GSE223917_HiRES_emb_metadata.tsv      # 7,469 embryo cells
+└── stripe_catalogs/                      # 21 cell-type stripe catalogs
 ```
 
-Each contact file contains one contact per row:
+Run the following commands from `hires_embryo_example/`.
 
-```text
-read_id    chr1    pos1    chr2    pos2
-read_001   chr1    120000  chr1    340000
-read_002   chr1    150000  chr1    360000
-```
+## 1. Score every stripe catalog in all cells
 
-Column numbers passed to scStripe use zero-based indexing. Because `read_id` is column 0, the coordinate columns are `1, 2, 3, 4`. Cell identifiers in the metadata must match the per-cell contact files.
-
-## Score every stripe catalog in all cells
-
-Each stripe catalog was detected from one cell type. We set `--celltype ALL` so that every catalog is scored across all cells, allowing stripe scores to be compared among cell types.
-
-Save this as `score_all_catalogs.sh`:
+Score each cell-type catalog across all cells:
 
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
 
-celltypes=(
-  blood
-  ExE_ectoderm early_mesenchyme early_mesoderm early_neurons endoderm
-  epiblast_and_PS epithelial_cells ExE_endoderm ExE_mesoderm
-  intermediate_mesoderm mitosis mix_late_mesenchyme myocytes
-  neural_ectoderm neural_tube NMP notochord
-  oligodendrocytes_and_progenitors radial_glias schwann_cell_precursors
-)
-
-PAIRS_DIR="embryo_pairs"
-METADATA_FILE="cell_metadata.tsv"
+PAIRS_DIR="txt"
+METADATA_FILE="GSE223917_HiRES_emb_metadata.tsv"
 STRIPE_DIR="stripe_catalogs"
 OUTPUT_DIR="stripe_scores"
 N_JOBS=8
 
 mkdir -p "${OUTPUT_DIR}"
 
-for celltype in "${celltypes[@]}"; do
+for stripe_file in \
+  "${STRIPE_DIR}"/*_scStripe_results/resolution_10000/processed_results_add_stripiness_pvalue.tsv
+do
+  catalog_dir=$(basename "$(dirname "$(dirname "${stripe_file}")")")
+  celltype="${catalog_dir%_scStripe_results}"
   echo "Scoring the ${celltype} stripe catalog"
 
   scstripe score-cells \
@@ -76,7 +43,7 @@ for celltype in "${celltypes[@]}"; do
     --celltype ALL \
     --pairs-dir "${PAIRS_DIR}" \
     --meta-file "${METADATA_FILE}" \
-    --stripe-file "${STRIPE_DIR}/${celltype}.tsv" \
+    --stripe-file "${stripe_file}" \
     --output-dir "${OUTPUT_DIR}" \
     --chr1-col 1 --pos1-col 2 --chr2-col 3 --pos2-col 4
 
@@ -91,15 +58,13 @@ for celltype in "${celltypes[@]}"; do
 done
 ```
 
-Run it with:
+Here, `--celltype ALL` scores every catalog in all cells. Adjust `N_JOBS` to the available CPU resources.
 
-```bash
-bash score_all_catalogs.sh
-```
+## 2. Identify marker stripes
 
-Here, `--q1 0 --q2 0.50` scores the first half of each stripe body. Adjust `N_JOBS` to the available CPU resources.
+### Merge the stripe-score tables
 
-## Merge the score files
+First combine the score tables and assign a unique ID to every stripe. Rows are stripes, while columns matching metadata cell IDs contain the per-cell scores.
 
 ```python
 from pathlib import Path
@@ -107,6 +72,8 @@ import pandas as pd
 
 score_dir = Path("stripe_scores")
 score_files = sorted(score_dir.glob("stripe_score_*.tsv"))
+if not score_files:
+    raise FileNotFoundError("No stripe score files were found")
 
 score_table = pd.concat(
     [pd.read_csv(path, sep="\t") for path in score_files],
@@ -122,19 +89,13 @@ score_table.to_csv(
     sep="\t",
     index=False,
 )
-print(f"Merged {len(score_files)} files and {len(score_table)} stripes")
 ```
 
-## Identify marker stripes
+### Match cells and binarize stripe scores
 
-For each stripe, scores are converted to 1 when they are above that stripe's median across all cells and to 0 otherwise. Stripes present in no more than 5% or at least 95% of cells are removed. Marker stripes are then tested between each cell type and the remaining cells using Scanpy's t-test.
-
-Median binarization follows the analysis code used for this example; it is a downstream analysis choice and is not part of `scstripe score-cells`.
+Next, match score columns to the metadata. For each stripe, scores above its median across all cells are set to 1 and the remaining scores to 0. Stripes positive in 5% or fewer, or 95% or more, of cells are removed. 
 
 ```python
-from pathlib import Path
-import matplotlib.pyplot as plt
-import pandas as pd
 import scanpy as sc
 
 output_dir = Path("marker_stripe_results")
@@ -145,16 +106,14 @@ score_table = pd.read_csv(
     sep="\t",
     index_col="stripe_id",
 )
-metadata = pd.read_csv("cell_metadata.tsv", sep="\t")
 
-# Change these names if your metadata uses different headers.
-CELL_ID_COLUMN = "Cellname"
-CELL_TYPE_COLUMN = "Cell type"
-
-metadata = metadata.set_index(CELL_ID_COLUMN)
+metadata = pd.read_csv(
+    "GSE223917_HiRES_emb_metadata.tsv",
+    sep="\t",
+).set_index("Cellname")
 metadata.index = metadata.index.astype(str)
 metadata["celltype"] = (
-    metadata[CELL_TYPE_COLUMN]
+    metadata["Cell type"]
     .astype("string")
     .str.replace(" ", "_", regex=False)
 )
@@ -190,18 +149,19 @@ adata = sc.AnnData(X=binary_scores.T, obs=metadata)
 adata.obs["celltype"] = adata.obs["celltype"].astype("category")
 adata = adata[~adata.obs["celltype"].isna()].copy()
 adata.obs["celltype"] = adata.obs["celltype"].cat.remove_unused_categories()
+```
 
-# Test markers on the binary matrix; transform a copy for visualization.
-adata.raw = adata.copy()
-sc.pp.normalize_total(adata, target_sum=1e4)
-sc.pp.log1p(adata)
+### Test marker stripes
 
+Use a t-test to compare each cell type with the remaining cells directly on the binary matrix. Significant stripes require an adjusted *P* value below 0.05 and a positive log fold change; up to ten stripes per cell type are selected for the heatmap.
+
+```python
 sc.tl.rank_genes_groups(
     adata,
     groupby="celltype",
     method="t-test",
     only_positive=True,
-    use_raw=True,
+    use_raw=False,
 )
 
 markers = sc.get.rank_genes_groups_df(adata, group=None)
@@ -230,9 +190,19 @@ top10.to_csv(
 top_stripes = top10["stripe_id"].drop_duplicates().tolist()
 if not top_stripes:
     raise ValueError("No significant marker stripes were found")
+```
 
-# Plot one reproducible heatmap.
-plot_data = adata[:, top_stripes].copy()
+### Plot the heatmap
+
+Normalization and log transformation are used only for visualization. Normalize the complete binary stripe matrix, apply `log1p`, then subset and scale the selected marker stripes before drawing the heatmap.
+
+```python
+import matplotlib.pyplot as plt
+
+plot_data = adata.copy()
+sc.pp.normalize_total(plot_data, target_sum=1e4)
+sc.pp.log1p(plot_data)
+plot_data = plot_data[:, top_stripes].copy()
 sc.pp.scale(plot_data, zero_center=True, max_value=5)
 
 sc.pl.heatmap(
@@ -258,11 +228,9 @@ plt.close()
 
 ## Expected result
 
-The heatmap displays cell types as columns and their top marker stripes as rows. A successful analysis should show localized blocks of higher scaled stripe scores rather than uniformly high or low rows.
+The heatmap displays cell types as columns and their top marker stripes as rows. 
 
 ![Marker-stripe heatmap](images/marker_stripes/marker_stripe_heatmap.png)
-
-Add the `marker_stripe_heatmap.png` generated from the downloadable example data to `images/marker_stripes/` in the Wiki repository.
 
 ```text
 marker_stripe_results/
@@ -272,4 +240,3 @@ marker_stripe_results/
 ```
 
 `marker_stripes.tsv` contains all significant results; `top10_marker_stripes.tsv` contains the stripes displayed in the heatmap.
-
