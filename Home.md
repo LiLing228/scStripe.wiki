@@ -18,6 +18,7 @@ scStripe uses a two-stage workflow:
 
 ## Tutorials
 
+- [[Example 0 - Preparing HiRES data and detecting stripes]]
 - [[Example 1 - Identifying marker stripes]]
 - [[Example 2 - Stripe-score UMAP]]
 - [[Example 3 - Joint RNA-stripe embedding]]
