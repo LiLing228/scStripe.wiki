@@ -34,7 +34,7 @@ while IFS= read -r -d '' source_file; do
 done
 ```
 
-The filename:
+The cells:
 
 ```text
 txt/
@@ -46,40 +46,14 @@ txt/
 Each file must contain at least five columns in the following order.
 
 ```text
-column 0                         column 1   column 2   column 3   column 4
+column 0  column 1   column 2   column 3   column 4
 .         chr1       3012478    chr1       4879153
 .         chr2       1628401    chr7       9182634
 ```
 
-The example values above only illustrate the format. scStripe uses zero-based column indices. Since `read_id` is column 0, the coordinate arguments are:
-
-```bash
---chr1-col 1 --pos1-col 2 --chr2-col 3 --pos2-col 4
-```
-
-Check a prepared file before continuing:
-
-```bash
-head -n 2 txt/GasaE751001.txt
-find txt -type f -name '*.txt' | wc -l
-```
-
 ### 2. Embryo metadata
 
-Convert the GEO Excel file to a tab-delimited table:
-
-```python
-import pandas as pd
-
-metadata = pd.read_excel("GSE223917_HiRES_emb_metadata.xlsx")
-metadata.to_csv(
-    "GSE223917_HiRES_emb_metadata.tsv",
-    sep="\t",
-    index=False,
-)
-```
-
-The complete file contains additional quality-control and cell-cycle columns. The two fields required in this tutorial are `Cellname` and `Cell type`:
+The two fields required in this tutorial are `Cellname` and `Cell type`:
 
 ```text
 Cellname       Cell type
@@ -87,11 +61,7 @@ GasaE751001    ExE ectoderm
 GasaE751002    ExE ectoderm
 ```
 
-There are 7,469 embryo cells plus one header row in the metadata file. Verify that its cell identifiers correspond to the files in `txt/`.
-
 ### 3. Cell-type pseudobulk contact maps
-
-Keep the compressed PAIRS files extracted from the GEO archive in `gz/`. Their filenames contain both the GEO sample accession and the cell identifier:
 
 ```text
 gz/
@@ -132,7 +102,7 @@ pseudobulk_cell_lists/
 └── ...
 ```
 
-Next, combine the per-cell PAIRS files belonging to each cell type. PAIRS header lines beginning with `#` are copied only from the first cell; all contact records are retained.
+Next, combine the per-cell PAIRS files belonging to each cell type. 
 
 ```bash
 #!/usr/bin/env bash
@@ -215,7 +185,7 @@ pseudobulk_pairs/
 
 Convert these cell-type PAIRS files into balanced 10 kb Cooler matrices:
 
-`chrom.sizes.txt` is a two-column, tab-delimited file for the same mouse genome assembly used to generate the PAIRS files:
+`chrom.sizes.txt` :
 
 ```text
 chr1    195471971
@@ -286,8 +256,6 @@ export INPUT_DIR OUTPUT_DIR CHROM_SIZES RESOLUTION
 parallel -j 5 process_celltype ::: "${celltypes[@]}"
 ```
 
-The PAIRS column numbers supplied to `cooler cload pairs` are one-based: read ID is column 1, followed by `chr1`, `pos1`, `chr2`, and `pos2` in columns 2-5. This differs from the zero-based column arguments used by `scstripe score-cells`.
-
 The command produces:
 
 ```text
@@ -299,11 +267,7 @@ pseudobulk_cool/
 └── ...
 ```
 
-Each output is a standard Cooler contact matrix with 10 kb bins and a balancing-weight column named `weight`. Check one file with:
-
-```bash
-cooler info pseudobulk_cool/blood_10kb.cool
-```
+Each output is a standard Cooler contact matrix with 10 kb bins and a balancing-weight column named `weight`. 
 
 ### 4. Detect stripes in each cell type
 
@@ -395,24 +359,3 @@ Each row describes one stripe. The first nine columns are produced by `scstripe 
 chr    pos1     pos2     chr2   pos3     pos4     length   width   split_mat_id   pvalue   Stripiness
 chr1   4930001  5010000  chr1   4400001  5010000  610000   80000   9              0.002    1.84
 ```
-
-The example row illustrates the file structure; the generated catalogs contain the actual coordinates and statistics.
-
-After preparation, the tutorial directory should contain:
-
-```text
-hires_embryo_example/
-├── gz/
-├── txt/
-├── GSE223917_HiRES_emb_metadata.tsv
-├── chrom.sizes.txt
-├── pseudobulk_cell_lists/
-├── pseudobulk_pairs/
-├── pseudobulk_cool/
-└── stripe_catalogs/
-```
-
-
-The main outputs used in the next tutorial are the per-cell contact files in `txt/`, the embryo metadata table, and the 21 files named `processed_results_add_stripiness_pvalue.tsv` under `stripe_catalogs/`.
-
-Continue to [[Example 1 - Identifying marker stripes]].
