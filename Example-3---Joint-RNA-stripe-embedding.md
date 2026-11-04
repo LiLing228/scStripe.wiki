@@ -1,5 +1,3 @@
-# Joint RNA and stripe-score embedding
-
 This tutorial compares an RNA-only embedding with a joint RNA–stripe embedding.
 
 ## Input
