@@ -1,5 +1,3 @@
-# Gene-stripe pairs
-
 This tutorial identifies cell-type-specific associations between per-cell stripe scores and matched gene expression.
 
 ## Input
