@@ -230,7 +230,7 @@ plt.close()
 
 The heatmap displays cell types as columns and their top marker stripes as rows. 
 
-![Marker-stripe heatmap](images/marker_stripe_heatmap.png)
+![scStripe workflow](https://github.com/LiLing228/scStripe/blob/main/image/marker_stripe_heatmap.png?raw=true)
 
 ```text
 marker_stripe_results/
