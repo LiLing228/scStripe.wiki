@@ -1,5 +1,3 @@
-# Example 1: Identifying marker stripes
-
 This tutorial scores the 21 cell-type stripe catalogs generated in [[Example 0 - Preparing HiRES data and detecting stripes]] across all HiRES embryo cells, identifies marker stripes, and draws a marker-stripe heatmap.
 
 Complete Example 0 first. This tutorial requires:
