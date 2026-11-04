@@ -1,5 +1,3 @@
-# Stripe-score UMAP
-
 This tutorial uses genome-wide per-cell stripe scores to visualize cell populations with UMAP.
 
 ## Input
