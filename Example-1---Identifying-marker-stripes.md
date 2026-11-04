@@ -7,8 +7,8 @@ Complete Example 0 first. This tutorial requires:
 ```text
 hires_embryo_example/
 ├── txt/                                  # one contact-pair file per cell
-├── GSE223917_HiRES_emb_metadata.tsv      # 7,469 embryo cells
-└── stripe_catalogs/                      # 21 cell-type stripe catalogs
+├── GSE223917_HiRES_emb_metadata.tsv      # embryo cells
+└── stripe_catalogs/                      # cell-type stripe catalogs
 ```
 
 Run the following commands from `hires_embryo_example/`.
