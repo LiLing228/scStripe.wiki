@@ -1,88 +1,202 @@
-This tutorial uses genome-wide per-cell stripe scores to visualize cell populations with UMAP.
+This tutorial uses genome-wide per-cell stripe scores to visualize the major cell populations, cell types, cell-cycle phases, and developmental stages in the HiRES embryo dataset.
 
-## Input
+It uses the complete stripe-by-cell matrix generated in [[Example 1 - Identifying marker stripes]]:
 
-- A concatenated stripe-score table containing all cells.
-- A metadata table containing cell type, cell-cycle phase, and developmental stage.
+```text
+stripe_scores/all_stripe_scores.tsv
+GSE223917_HiRES_emb_metadata.tsv
+```
 
-## Analysis
+Unlike the marker-stripe heatmap in Example 1, this analysis does not binarize stripe scores.
+
+## 1. Prepare the stripe-score matrix
+
+Set scores equal to 1 to 0, corresponding to no enrichment relative to the matched flanks. Values below or above 1 are retained. Cells with fewer than 3,000 non-zero stripes and stripes detected in fewer than 300 cells are removed.
 
 ```python
+from pathlib import Path
+
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import scanpy as sc
 
-score_file = "all_stripe_signal_ratios_all_celltypes_concatenated.tsv"
-metadata_file = "cell_metadata.tsv"
+output_dir = Path("stripe_score_umap")
+output_dir.mkdir(exist_ok=True)
 
-scores = pd.read_csv(score_file, sep="\t", index_col=0)
-scores = scores.loc[scores["pvalue"].le(1)]
+score_table = pd.read_csv(
+    "stripe_scores/all_stripe_scores.tsv",
+    sep="\t",
+    index_col="stripe_id",
+)
+metadata = pd.read_csv(
+    "GSE223917_HiRES_emb_metadata.tsv",
+    sep="\t",
+).set_index("Cellname")
 
-# The cell-by-stripe matrix follows the first 12 columns.
-matrix = scores.iloc[:, 12:-1].astype(float)
-matrix.columns = matrix.columns.astype(str)
-matrix = matrix.mask(np.isclose(matrix, 1.0), 0.0)
+score_table.columns = score_table.columns.astype(str)
+metadata.index = metadata.index.astype(str)
 
-metadata = pd.read_csv(metadata_file, sep="\t")
-metadata["Cellname"] = metadata["Cellname"].astype(str)
-metadata = metadata.set_index("Cellname")
+# Identify cell columns by matching them to metadata cell IDs.
+common_cells = [
+    cell for cell in score_table.columns
+    if cell in metadata.index
+]
+if not common_cells:
+    raise ValueError("No cell IDs are shared by the score table and metadata")
 
-common_cells = matrix.columns.intersection(metadata.index)
-matrix = matrix.loc[:, common_cells]
+stripe_scores = score_table.loc[:, common_cells].apply(
+    pd.to_numeric,
+    errors="raise",
+)
 metadata = metadata.loc[common_cells].copy()
 
-metadata["celltype"] = (
-    metadata["Cell type"].astype(str).str.replace(" ", "_")
+# A score of 1 indicates no enrichment relative to the matched flanks.
+stripe_scores = stripe_scores.mask(
+    np.isclose(stripe_scores, 1.0),
+    0.0,
+)
+
+adata = sc.AnnData(
+    X=stripe_scores.T,
+    obs=metadata,
+)
+
+sc.pp.filter_cells(adata, min_genes=3000)
+sc.pp.filter_genes(adata, min_cells=300)
+```
+
+For visualization, group the detailed annotations into the four major populations used in the analysis.
+
+```python
+adata.obs["celltype"] = (
+    adata.obs["Cell type"]
+    .astype("string")
+    .str.replace(" ", "_", regex=False)
 )
 
 embryonic_types = {
-    "early_mesenchyme", "early_mesoderm", "intermediate_mesoderm",
-    "mix_late_mesenchyme", "myocytes", "neural_ectoderm",
-    "neural_tube", "early_neurons", "radial_glias",
-    "oligodendrocytes_and_progenitors", "notochord", "NMP",
-    "epithelial_cells", "epiblast_and_PS", "mitosis",
-    "ExE_mesoderm", "endoderm", "schwann_cell_precursors",
+    "early_mesenchyme",
+    "early_mesoderm",
+    "intermediate_mesoderm",
+    "mix_late_mesenchyme",
+    "myocytes",
+    "neural_ectoderm",
+    "neural_tube",
+    "early_neurons",
+    "radial_glias",
+    "oligodendrocytes_and_progenitors",
+    "notochord",
+    "NMP",
+    "epithelial_cells",
+    "epiblast_and_PS",
+    "mitosis",
+    "ExE_mesoderm",
+    "endoderm",
+    "schwann_cell_precursors",
 }
 
-metadata["maincelltype"] = "other"
-metadata.loc[
-    metadata["celltype"].isin(embryonic_types), "maincelltype"
-] = "embryonic_tissues"
+adata.obs["main_population"] = "Other"
+adata.obs.loc[
+    adata.obs["celltype"].isin(embryonic_types),
+    "main_population",
+] = "Embryonic tissues"
 
-for label in ["ExE_endoderm", "ExE_ectoderm", "blood"]:
-    metadata.loc[
-        metadata["celltype"].eq(label), "maincelltype"
+major_groups = {
+    "ExE_endoderm": "ExE endoderm",
+    "ExE_ectoderm": "ExE ectoderm",
+    "blood": "Blood",
+}
+for celltype, label in major_groups.items():
+    adata.obs.loc[
+        adata.obs["celltype"] == celltype,
+        "main_population",
     ] = label
 
-keep = metadata["maincelltype"].isin([
-    "embryonic_tissues", "ExE_endoderm", "ExE_ectoderm", "blood",
-])
-matrix = matrix.loc[:, keep]
-metadata = metadata.loc[keep]
+adata = adata[
+    adata.obs["main_population"] != "Other"
+].copy()
+```
 
-adata = sc.AnnData(matrix.T)
-adata.obs = metadata.loc[adata.obs_names].copy()
+## 2. Calculate and plot the UMAP
 
-sc.pp.filter_cells(adata, min_genes=5000)
-sc.pp.filter_genes(adata, min_cells=500)
+Normalize the stripe-score signal per cell, apply `log1p`, and scale the matrix. The first 20 principal components are used to build a 35-nearest-neighbor graph, followed by Louvain clustering and UMAP.
+
+```python
 sc.pp.normalize_total(adata, target_sum=1e4)
 sc.pp.log1p(adata)
 sc.pp.scale(adata, max_value=10)
 
-sc.tl.pca(adata, n_comps=min(100, adata.n_obs - 1, adata.n_vars))
-sc.pp.neighbors(adata, n_neighbors=35, n_pcs=20)
-sc.tl.louvain(
-    adata, resolution=1.0, random_state=0, key_added="cluster"
+max_pcs = min(100, adata.n_obs - 1, adata.n_vars)
+sc.tl.pca(
+    adata,
+    n_comps=max_pcs,
+    svd_solver="arpack",
 )
-sc.tl.umap(adata, min_dist=0.01, spread=5, random_state=0)
 
-sc.pl.umap(adata, color="maincelltype")
-sc.pl.umap(adata, color="celltype")
-sc.pl.umap(adata, color="Cellcycle phase")
-sc.pl.umap(adata, color="Stage")
-sc.pl.umap(adata, color="cluster")
+sc.pp.neighbors(
+    adata,
+    n_neighbors=35,
+    n_pcs=20,
+)
+sc.tl.louvain(
+    adata,
+    resolution=1.0,
+    random_state=0,
+    key_added="cluster",
+)
+sc.tl.umap(
+    adata,
+    min_dist=0.01,
+    spread=5,
+    random_state=0,
+)
+
+adata.write(output_dir / "stripe_score_umap.h5ad")
 ```
 
-## Output
+Plot the same embedding using four annotations:
 
-The analysis produces a UMAP based on genome-wide stripe-score profiles across embryonic tissues, extraembryonic endoderm, extraembryonic ectoderm, and blood cells.
+```python
+plot_keys = [
+    ("main_population", "Four major populations"),
+    ("celltype", "Cell types"),
+    ("Cellcycle phase", "Cell-cycle phase"),
+    ("Stage", "Developmental stage"),
+]
+
+fig, axes = plt.subplots(2, 2, figsize=(14, 10))
+
+for ax, (key, title) in zip(axes.flat, plot_keys):
+    sc.pl.umap(
+        adata,
+        color=key,
+        ax=ax,
+        show=False,
+        frameon=False,
+        size=8,
+        title=title,
+    )
+
+fig.tight_layout()
+fig.savefig(
+    output_dir / "stripe_score_umap.png",
+    dpi=300,
+    bbox_inches="tight",
+)
+plt.close(fig)
+```
+
+## Expected result
+
+The major populations should occupy distinct regions of the stripe-score UMAP. The same embedding can then be inspected by detailed cell type, cell-cycle phase, and developmental stage.
+
+![Stripe-score UMAP](images/stripe_score_umap.png)
+
+The analysis produces:
+
+```text
+stripe_score_umap/
+├── stripe_score_umap.h5ad
+└── stripe_score_umap.png
+```
